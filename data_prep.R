@@ -111,7 +111,7 @@ prod_long_84 <- master |>
   pivot_longer(-year, names_to = "series", values_to = "index_1984_100")
 
 # ── Pull CPI Subcategory Data from FRED API ──────────────────────────────────
-fredr_set_key("6119c0a4c54ef2c566308d833215cb50")
+fredr_set_key(Sys.getenv("FRED_API_KEY"))
 cpi_series <- tribble(
   ~series_id,        ~category,        ~subcategory,
   "CPIUFDSL",        "Food",           "Food Overall",
@@ -167,8 +167,44 @@ wage_long <- wage_long |> mutate(year = as.numeric(year))
 prod_long_84 <- prod_long_84 |> mutate(year = as.numeric(year))
 cpi_subcategories <- cpi_subcategories |> mutate(year = as.numeric(year))
 
+# ── Precompute Visualization 6 data (Rent vs Income Overlapping Growth) ──────
+# Precomputed here so the deployed app never has to read the 26MB raw
+# IPUMS microdata file or re-run this aggregation on every startup.
+overlapping_bar_data <- raw_ipums |>
+  mutate(
+    HHINCOME = as.numeric(unclass(HHINCOME)),
+    RENTGRS  = as.numeric(unclass(RENTGRS)),
+    YEAR     = as.numeric(unclass(YEAR))
+  ) |>
+  filter(HHINCOME < 9999999, RENTGRS > 0) |>
+  mutate(
+    decade = case_when(
+      YEAR == 1980 ~ "1980s",
+      YEAR == 1990 ~ "1990s",
+      YEAR == 2000 ~ "2000s",
+      YEAR == 2010 ~ "2010s",
+      TRUE ~ "2020s"
+    )
+  ) |>
+  group_by(decade) |>
+  summarise(
+    median_income = median(HHINCOME, na.rm = TRUE),
+    median_rent   = median(RENTGRS * 12, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+base_inc <- overlapping_bar_data$median_income[overlapping_bar_data$decade == "1980s"]
+base_rnt <- overlapping_bar_data$median_rent[overlapping_bar_data$decade == "1980s"]
+
+overlapping_bar_data <- overlapping_bar_data |>
+  mutate(
+    Income = (median_income - base_inc) / base_inc * 100,
+    Rent   = (median_rent - base_rnt) / base_rnt * 100
+  ) |>
+  filter(decade != "1980s")
+
 # ── EXPORT CONSOLIDATED IMAGE FOR THE SERVER ─────────────────────────────────
-save(master, cpi_long, wage_long, prod_long_84, cpi_subcategories, file = "data/clean_app_data.RData")
+save(master, cpi_long, wage_long, prod_long_84, cpi_subcategories, overlapping_bar_data, file = "data/clean_app_data.RData")
 
 # ── Project-wide theme and color palette ─────────────────────────────────────
 theme_squeeze <- function() {

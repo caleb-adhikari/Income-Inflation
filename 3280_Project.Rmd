@@ -225,38 +225,9 @@ Since 1984, the median home price has grown by 424% while inflation grew 202%. M
 
 ``` {r}
 # ── Visualization 6: Rent vs Income Overlapping Cumulative Growth ─────────────
-overlapping_bar_data <- readRDS("data/raw_ipums_data.rds") |>
-  mutate(
-    HHINCOME = as.numeric(unclass(HHINCOME)),
-    RENTGRS  = as.numeric(unclass(RENTGRS)),
-    YEAR     = as.numeric(unclass(YEAR))
-  ) |>
-  filter(HHINCOME < 9999999, RENTGRS > 0) |>
-  mutate(
-    decade = case_when(
-      YEAR == 1980 ~ "1980s",
-      YEAR == 1990 ~ "1990s",
-      YEAR == 2000 ~ "2000s",
-      YEAR == 2010 ~ "2010s",
-      TRUE ~ "2020s"
-    )
-  ) |>
-  group_by(decade) |>
-  summarise(
-    median_income = median(HHINCOME, na.rm = TRUE),
-    median_rent   = median(RENTGRS * 12, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-base_inc <- overlapping_bar_data$median_income[overlapping_bar_data$decade == "1980s"]
-base_rnt <- overlapping_bar_data$median_rent[overlapping_bar_data$decade == "1980s"]
-
-overlapping_bar_data <- overlapping_bar_data |>
-  mutate(
-    Income = (median_income - base_inc) / base_inc * 100,
-    Rent   = (median_rent - base_rnt) / base_rnt * 100
-  ) |>
-  filter(decade != "1980s")
+# overlapping_bar_data is precomputed in data_prep.R and loaded via
+# data/clean_app_data.RData above, so the app never touches the raw 26MB
+# IPUMS microdata file at runtime.
 
 ggplot(overlapping_bar_data) +
   geom_col(aes(x = decade, y = Income, fill = "Income"), width = 0.5, alpha = 0.4) +
